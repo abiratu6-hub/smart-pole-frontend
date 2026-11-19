@@ -55,7 +55,7 @@ export default function DisplayPanel({
                     <span className="pole-name">{pole.name}</span>
                     <span className="pole-code">{pole.pole_code}</span>
                   </td>
-                  <td>{pole.location || 'Location not set'}</td>
+                  <td>{pole.location_description || 'Location not set'}</td>
                   <td><span className={`status-pill ${pole.status}`}>{pole.status}</span></td>
                   <td>
                     {isSelected && telemetry?.lamp_status ? (

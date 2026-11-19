@@ -5,7 +5,7 @@ export interface Pole {
   id: number;
   pole_code: string;
   name: string;
-  location: string | null;
+  location_description: string | null;
   status: PoleStatus;
 }
 
