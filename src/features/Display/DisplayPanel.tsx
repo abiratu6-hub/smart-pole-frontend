@@ -1,4 +1,3 @@
-
 import type { Pole, Telemetry } from '../../shared/types';
 
 interface DisplayPanelProps {
