@@ -1,8 +1,8 @@
-
-import type { Telemetry } from '../../shared/types';
+import type { PoleState, Reading } from '../../shared/types';
 
 interface SensorsPanelProps {
-  telemetry: Telemetry | null;
+  reading: Reading | null;
+  poleState?: PoleState | null;
 }
 
 const sensors = [
@@ -36,9 +36,10 @@ const sensors = [
   },
 ] as const;
 
-export default function SensorsPanel({
-  telemetry,
-}: SensorsPanelProps) {
+export default function SensorsPanel({ reading, poleState }: SensorsPanelProps) {
+  const source = reading ?? poleState ?? null;
+  const timestamp = reading?.ts ? new Date(reading.ts).toLocaleTimeString() : null;
+
   return (
     <section className="panel" id="sensors">
       <div className="section-heading">
@@ -49,24 +50,18 @@ export default function SensorsPanel({
 
         <span className="updated-label">
           <span className="live-dot" />
-          Latest available
+          {timestamp ? `Updated ${timestamp}` : 'Latest available'}
         </span>
       </div>
 
       <div className="sensor-grid">
         {sensors.map((sensor) => {
-          const value = telemetry?.[sensor.key];
+          const value = source?.[sensor.key];
 
           return (
-            <article
-              className="sensor-card"
-              key={sensor.key}
-            >
+            <article className="sensor-card" key={sensor.key}>
               <div className="sensor-card-top">
-                <span
-                  className={`sensor-icon ${sensor.color}`}
-                  aria-hidden="true"
-                >
+                <span className={`sensor-icon ${sensor.color}`} aria-hidden="true">
                   {sensor.icon === 'temp'
                     ? '°'
                     : sensor.icon === 'bolt'
@@ -76,32 +71,22 @@ export default function SensorsPanel({
                         : '∿'}
                 </span>
 
-                <span className="sensor-label">
-                  {sensor.label}
-                </span>
+                <span className="sensor-label">{sensor.label}</span>
 
-                <span className="sensor-menu">
-                  ···
-                </span>
+                <span className="sensor-menu">···</span>
               </div>
 
               <div className="sensor-reading">
-                <strong>
-                  {value == null ? '—' : value}
-                </strong>
+                <strong>{value == null ? '—' : value}</strong>
 
                 <span>{sensor.unit}</span>
               </div>
 
               <div className="sensor-footnote">
-                {value == null
-                  ? 'No reading available'
-                  : 'Most recent measurement'}
+                {value == null ? 'No reading available' : 'Most recent measurement'}
               </div>
 
-              <div
-                className={`sensor-accent ${sensor.color}`}
-              />
+              <div className={`sensor-accent ${sensor.color}`} />
             </article>
           );
         })}

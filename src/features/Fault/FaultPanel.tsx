@@ -1,23 +1,42 @@
-import type { Pole, Telemetry } from '../../shared/types';
+import { useState } from 'react';
+import type { Alert, Pole, Reading } from '../../shared/types';
 
 interface FaultPanelProps {
   pole: Pole | null;
-  telemetry: Telemetry | null;
+  reading: Reading | null;
+  alerts: Alert[];
   loading: boolean;
   error: string | null;
+  onUpdateAlert: (alertId: string, status: 'ACKNOWLEDGED' | 'RESOLVED') => Promise<void>;
 }
 
-export default function FaultPanel({ pole, telemetry, loading, error }: FaultPanelProps) {
-  const issues: { title: string; detail: string; severity: 'warning' | 'info' }[] = [];
+export default function FaultPanel({
+  pole,
+  reading,
+  alerts,
+  loading,
+  error,
+  onUpdateAlert,
+}: FaultPanelProps) {
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  if (pole?.status === 'offline') {
-    issues.push({ title: 'Pole is offline', detail: 'The pole status reported by the API is offline.', severity: 'warning' });
-  } else if (pole?.status === 'maintenance') {
-    issues.push({ title: 'Maintenance in progress', detail: 'This pole is currently marked for maintenance.', severity: 'info' });
+  const activeAlerts = alerts.filter((alert) => alert.status !== 'RESOLVED');
+  const sensorErrors = reading?.sensor_errors ?? pole?.state?.sensor_errors ?? [];
+
+  async function handleAction(alertId: string, status: 'ACKNOWLEDGED' | 'RESOLVED') {
+    setUpdatingId(alertId);
+    setActionError(null);
+    try {
+      await onUpdateAlert(alertId, status);
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'Failed to update alert.');
+    } finally {
+      setUpdatingId(null);
+    }
   }
-  if (pole && !telemetry) {
-    issues.push({ title: 'No telemetry received', detail: 'There are no readings available for the selected pole.', severity: 'warning' });
-  }
+
+  const totalCount = activeAlerts.length + sensorErrors.length + (pole?.status === 'offline' ? 1 : 0);
 
   return (
     <section className="panel fault-panel" id="faults">
@@ -26,36 +45,96 @@ export default function FaultPanel({ pole, telemetry, loading, error }: FaultPan
           <span className="eyebrow">ATTENTION</span>
           <h2>Faults &amp; alerts</h2>
         </div>
-        <span className={`alert-count ${issues.length ? 'has-alert' : ''}`}>
-          {error && !pole ? '—' : issues.length} active
+        <span className={`alert-count ${totalCount ? 'has-alert' : ''}`}>
+          {error && !pole ? '—' : totalCount} active
         </span>
       </div>
+
+      {actionError && (
+        <p className="form-message error-text" role="alert">
+          {actionError}
+        </p>
+      )}
+
       {loading ? (
         <div className="fault-empty">Checking pole health…</div>
-      ) : error && !pole ? (
+      ) : error && !pole && activeAlerts.length === 0 ? (
         <div className="fault-empty">
           <span className="fault-symbol warning">!</span>
-          <div><strong>Health status unavailable</strong><span>Connect to the pole API to check fault conditions.</span></div>
+          <div>
+            <strong>Health status unavailable</strong>
+            <span>Connect to the pole API to check fault conditions.</span>
+          </div>
         </div>
-      ) : issues.length ? (
+      ) : totalCount > 0 ? (
         <div className="fault-list">
-          {issues.map((issue) => (
-            <article className="fault-item" key={issue.title}>
-              <span className={`fault-symbol ${issue.severity}`} aria-hidden="true">
-                {issue.severity === 'warning' ? '!' : 'i'}
+          {pole?.status === 'offline' && (
+            <article className="fault-item">
+              <span className="fault-symbol warning" aria-hidden="true">!</span>
+              <div className="fault-text">
+                <strong>Pole is offline</strong>
+                <span>The pole status reported by the API is offline.</span>
+              </div>
+              <span className="fault-scope">{pole.pole_id}</span>
+            </article>
+          )}
+
+          {sensorErrors.map((errCode) => (
+            <article className="fault-item" key={`sensor-${errCode}`}>
+              <span className="fault-symbol warning" aria-hidden="true">!</span>
+              <div className="fault-text">
+                <strong>Sensor error: {errCode}</strong>
+                <span>Reported in the latest telemetry reading.</span>
+              </div>
+              <span className="fault-scope">{pole?.pole_id}</span>
+            </article>
+          ))}
+
+          {activeAlerts.map((alert) => (
+            <article className="fault-item" key={alert.id}>
+              <span
+                className={`fault-symbol ${alert.severity === 'low' ? 'info' : 'warning'}`}
+                aria-hidden="true"
+              >
+                {alert.severity === 'low' ? 'i' : '!'}
               </span>
               <div className="fault-text">
-                <strong>{issue.title}</strong>
-                <span>{issue.detail}</span>
+                <strong>
+                  {alert.type} · {alert.status}
+                </strong>
+                <span>{alert.message}</span>
               </div>
-              <span className="fault-scope">{pole?.pole_code}</span>
+              <div className="fault-actions">
+                <span className="fault-scope">{alert.pole_id}</span>
+                {alert.status === 'OPEN' && (
+                  <button
+                    type="button"
+                    className="button-mini"
+                    disabled={updatingId === alert.id}
+                    onClick={() => void handleAction(alert.id, 'ACKNOWLEDGED')}
+                  >
+                    Acknowledge
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button-mini"
+                  disabled={updatingId === alert.id}
+                  onClick={() => void handleAction(alert.id, 'RESOLVED')}
+                >
+                  Resolve
+                </button>
+              </div>
             </article>
           ))}
         </div>
       ) : (
         <div className="fault-empty">
           <span className="check-mark">✓</span>
-          <div><strong>No reported faults</strong><span>Health checks are based on pole status and telemetry availability.</span></div>
+          <div>
+            <strong>No reported faults</strong>
+            <span>All poles and alerts are clear.</span>
+          </div>
         </div>
       )}
     </section>
